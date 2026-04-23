@@ -32,14 +32,22 @@ function useLogger(): LogEntry[] {
 
 // ---------- Slot ----------
 
-function Slot({ name, children }: { name: string; children?: ReactNode }) {
+function Slot({
+  name,
+  className,
+  children,
+}: {
+  name: string;
+  className?: string;
+  children?: ReactNode;
+}) {
   useEffect(() => {
     log(`mount: ${name}`);
     return () => log(`unmount: ${name}`);
   }, [name]);
 
   return (
-    <div className="slot">
+    <div className={`slot${className ? ` ${className}` : ""}`}>
       <span className="slot-tag">{name}</span>
       <div className="slot-body">{children}</div>
     </div>
@@ -123,8 +131,8 @@ const STYLES = `
   background: #f5f5f5;
 }
 .teams-app-rail { width: 56px; flex-shrink: 0; }
-.teams-chat-list { width: 280px; flex-shrink: 0; }
-.teams-chat-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.teams-chat-list { width: 280px; flex-shrink: 0; border-right: 1px solid #e1e1e1; background: #fff; overflow-y: auto; }
+.teams-chat-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; background: #fff; }
 
 .rail-icons { display: flex; flex-direction: column; gap: 14px; padding: 12px 0; align-items: center; }
 .rail-icon {
@@ -214,11 +222,16 @@ const STYLES = `
 .slot-body { padding: 10px; height: 100%; }
 
 /* App-rail slot gets the Teams purple bleed through its body */
-.slot.in-rail { background: #4b53bc; margin: 0; border-radius: 0; border: 1px dashed rgba(255,255,255,0.4); }
+.slot.in-rail { background: #4b53bc; margin: 0; border-radius: 0; border: 1px dashed rgba(255,255,255,0.4); height: 100%; }
 .slot.in-rail .slot-tag { background: #4b53bc; color: #fff; border-color: rgba(255,255,255,0.5); }
 .slot.in-rail .slot-body { padding: 0; }
 
 .slot.flush { margin: 0; border-radius: 0; }
+.slot.flush .slot-body { padding: 0; }
+
+/* Grow modifier: slot fills remaining flex space and lets its child scroll */
+.slot.grow { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.slot.grow .slot-body { flex: 1; min-height: 0; display: flex; flex-direction: column; height: auto; }
 
 /* ---------- Logger ---------- */
 .logger {
@@ -235,6 +248,81 @@ const STYLES = `
 .logger .empty { color: #888; font-style: italic; }
 `;
 
+// ---------- Mac window + Teams layout ----------
+
+function MacWindow({ children }: { children: ReactNode }) {
+  return (
+    <div className="mac-window">
+      <div className="mac-titlebar">
+        <div className="mac-dots">
+          <span className="mac-dot red" />
+          <span className="mac-dot yellow" />
+          <span className="mac-dot green" />
+        </div>
+        <div className="mac-address">teams.microsoft.com</div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function TeamsMock() {
+  return (
+    <MacWindow>
+      <div className="teams-root">
+        <div className="teams-app-rail">
+          <Slot name="app-rail" className="in-rail">
+            <div className="rail-icons">
+              <div className="rail-icon">Act</div>
+              <div className="rail-icon">Chat</div>
+              <div className="rail-icon">Tms</div>
+              <div className="rail-icon">Cal</div>
+              <div className="rail-icon">Call</div>
+            </div>
+          </Slot>
+        </div>
+        <div className="teams-chat-list">
+          <Slot name="chat-list" className="flush">
+            <div className="chat-list-heading">Chat</div>
+            {["Ada Lovelace", "Grace Hopper", "Alan Turing", "Linus Torvalds"].map((n) => (
+              <div className="chat-row" key={n}>
+                <div className="chat-avatar" />
+                <div className="chat-row-text">
+                  <div className="chat-row-name">{n}</div>
+                  <div className="chat-row-preview">See you at the sync in 5.</div>
+                </div>
+              </div>
+            ))}
+          </Slot>
+        </div>
+        <div className="teams-chat-pane">
+          <Slot name="chat-header" className="flush">
+            <div className="chat-header-row">
+              <div className="chat-avatar" />
+              <div className="chat-header-title">Ada Lovelace</div>
+              <div className="chat-header-actions">Call · Video · More</div>
+            </div>
+          </Slot>
+          <Slot name="messages" className="flush grow">
+            <div className="messages-list">
+              <div className="bubble them">Morning! Ready for the sync?</div>
+              <div className="bubble me">Yep — joining in 2.</div>
+              <div className="bubble them">Bring the roadmap doc.</div>
+              <div className="bubble me">On it.</div>
+            </div>
+          </Slot>
+          <Slot name="composer" className="flush">
+            <div className="composer">
+              <input placeholder="Type a message" />
+              <button type="button">Send</button>
+            </div>
+          </Slot>
+        </div>
+      </div>
+    </MacWindow>
+  );
+}
+
 // ---------- App ----------
 
 export default function App() {
@@ -243,9 +331,7 @@ export default function App() {
     <>
       <style>{STYLES}</style>
       <div className="page">
-        <Slot name="demo">
-          <p>Demo content inside a slot.</p>
-        </Slot>
+        <TeamsMock />
         <pre>{JSON.stringify(logEntries, null, 2)}</pre>
       </div>
     </>
