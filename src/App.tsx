@@ -95,10 +95,12 @@ function usePSM(id: SlotId): {
   useEffect(() => {
     const node = ref.current;
     return () => {
-      // In React 18+ StrictMode the DOM node stays attached during the
-      // fake unmount, so parentElement is truthy. A real unmount removes
-      // the node from its parent before useEffect cleanup runs.
-      if (node && !node.parentElement) {
+      // In React 18+ StrictMode the DOM node remains in the document during
+      // the fake unmount, so isConnected is true. On a real unmount, React
+      // removes the subtree before useEffect cleanup runs, so isConnected
+      // is false — even when the slot's direct parent element is itself a
+      // conditionally rendered wrapper that got detached along with it.
+      if (node && !node.isConnected) {
         psmStore.get(id)?.dispose();
         psmStore.delete(id);
       }
