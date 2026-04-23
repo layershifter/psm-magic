@@ -1,4 +1,11 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 type LogEntry = { timestamp: string; message: string };
 
@@ -35,6 +42,72 @@ function useLogger(): LogEntry[] {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
+// ---------- PhaseStateMachine ----------
+
+type SlotId = string;
+type PhaseCallback = () => void;
+
+class PhaseStateMachine {
+  readonly id: SlotId;
+  private callbacks = new Map<string, Set<PhaseCallback>>();
+
+  constructor(id: SlotId) {
+    this.id = id;
+    log(`psm:create ${id}`);
+  }
+
+  registerForPhase(phase: string, cb: PhaseCallback): () => void {
+    let set = this.callbacks.get(phase);
+    if (!set) {
+      set = new Set();
+      this.callbacks.set(phase, set);
+    }
+    set.add(cb);
+    log(`psm:register ${this.id}/${phase}`);
+    return () => {
+      set!.delete(cb);
+    };
+  }
+
+  dispose(): void {
+    this.callbacks.clear();
+    log(`psm:dispose ${this.id}`);
+  }
+}
+
+const psmStore = new Map<SlotId, PhaseStateMachine>();
+
+function usePSM(id: SlotId): {
+  ref: RefObject<HTMLDivElement | null>;
+  psm: PhaseStateMachine;
+} {
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Use psmStore as the cache. Creation happens during render (first lookup
+  // for a given id) and survives StrictMode's double render because the
+  // second invocation finds the existing instance.
+  let psm = psmStore.get(id);
+  if (!psm) {
+    psm = new PhaseStateMachine(id);
+    psmStore.set(id, psm);
+  }
+
+  useEffect(() => {
+    const node = ref.current;
+    return () => {
+      // In React 18+ StrictMode the DOM node stays attached during the
+      // fake unmount, so parentElement is truthy. A real unmount removes
+      // the node from its parent before useEffect cleanup runs.
+      if (node && !node.parentElement) {
+        psmStore.get(id)?.dispose();
+        psmStore.delete(id);
+      }
+    };
+  }, [id]);
+
+  return { ref, psm };
+}
+
 // ---------- Slot ----------
 
 function Slot({
@@ -46,13 +119,14 @@ function Slot({
   className?: string;
   children?: ReactNode;
 }) {
+  const { ref } = usePSM(name);
   useEffect(() => {
     log(`mount: ${name}`);
     return () => log(`unmount: ${name}`);
   }, [name]);
 
   return (
-    <div className={`slot${className ? ` ${className}` : ""}`}>
+    <div ref={ref} className={`slot${className ? ` ${className}` : ""}`}>
       <span className="slot-tag">{name}</span>
       <div className="slot-body">{children}</div>
     </div>
