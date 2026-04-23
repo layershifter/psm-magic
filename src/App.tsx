@@ -1,4 +1,11 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 type LogEntry = { timestamp: string; message: string };
 
@@ -12,6 +19,11 @@ function formatTimestamp(d: Date): string {
 
 function log(message: string): void {
   entries = [...entries, { timestamp: formatTimestamp(new Date()), message }];
+  listeners.forEach((l) => l());
+}
+
+function clearLog(): void {
+  entries = [];
   listeners.forEach((l) => l());
 }
 
@@ -30,6 +42,74 @@ function useLogger(): LogEntry[] {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
+// ---------- PhaseStateMachine ----------
+
+type SlotId = string;
+type PhaseCallback = () => void;
+
+class PhaseStateMachine {
+  readonly id: SlotId;
+  private callbacks = new Map<string, Set<PhaseCallback>>();
+
+  constructor(id: SlotId) {
+    this.id = id;
+    log(`psm:create ${id}`);
+  }
+
+  registerForPhase(phase: string, cb: PhaseCallback): () => void {
+    let set = this.callbacks.get(phase);
+    if (!set) {
+      set = new Set();
+      this.callbacks.set(phase, set);
+    }
+    set.add(cb);
+    log(`psm:register ${this.id}/${phase}`);
+    return () => {
+      set!.delete(cb);
+    };
+  }
+
+  dispose(): void {
+    this.callbacks.clear();
+    log(`psm:dispose ${this.id}`);
+  }
+}
+
+const psmStore = new Map<SlotId, PhaseStateMachine>();
+
+function usePSM(id: SlotId): {
+  ref: RefObject<HTMLDivElement | null>;
+  psm: PhaseStateMachine;
+} {
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Use psmStore as the cache. Creation happens during render (first lookup
+  // for a given id) and survives StrictMode's double render because the
+  // second invocation finds the existing instance.
+  let psm = psmStore.get(id);
+  if (!psm) {
+    psm = new PhaseStateMachine(id);
+    psmStore.set(id, psm);
+  }
+
+  useEffect(() => {
+    const node = ref.current;
+    return () => {
+      // In React 18+ StrictMode the DOM node remains in the document during
+      // the fake unmount, so isConnected is true. On a real unmount, React
+      // removes the subtree before useEffect cleanup runs, so isConnected
+      // is false — even when the slot's direct parent element is itself a
+      // conditionally rendered wrapper that got detached along with it.
+      if (node && !node.isConnected) {
+        psmStore.get(id)?.dispose();
+        psmStore.delete(id);
+      }
+    };
+  }, [id]);
+
+  return { ref, psm };
+}
+
 // ---------- Slot ----------
 
 function Slot({
@@ -41,13 +121,14 @@ function Slot({
   className?: string;
   children?: ReactNode;
 }) {
+  const { ref } = usePSM(name);
   useEffect(() => {
     log(`mount: ${name}`);
     return () => log(`unmount: ${name}`);
   }, [name]);
 
   return (
-    <div className={`slot${className ? ` ${className}` : ""}`}>
+    <div ref={ref} className={`slot${className ? ` ${className}` : ""}`}>
       <span className="slot-tag">{name}</span>
       <div className="slot-body">{children}</div>
     </div>
@@ -236,13 +317,44 @@ const STYLES = `
 /* ---------- Logger ---------- */
 .logger {
   height: 200px;
-  overflow-y: auto;
   background: #1e1e1e;
   color: #e6e6e6;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
-  padding: 10px 12px;
   border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.logger-header {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  background: #2b2b2b;
+  border-bottom: 1px solid #3a3a3a;
+}
+.logger-title {
+  color: #aaa;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.logger-clear {
+  margin-left: auto;
+  font: inherit;
+  font-size: 11px;
+  color: #e6e6e6;
+  background: transparent;
+  border: 1px solid #555;
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.logger-clear:hover { background: #3a3a3a; }
+.logger-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
   white-space: pre;
 }
 .logger .empty { color: #888; font-style: italic; }
@@ -329,18 +441,29 @@ function TeamsMock({ appRailMounted }: { appRailMounted: boolean }) {
 
 function Logger() {
   const logEntries = useLogger();
-  if (logEntries.length === 0) {
-    return (
-      <div className="logger">
-        <span className="empty">(no events yet)</span>
-      </div>
-    );
-  }
   return (
     <div className="logger">
-      {logEntries.map((e, i) => (
-        <div key={i}>{`[${e.timestamp}] ${e.message}`}</div>
-      ))}
+      <div className="logger-header">
+        <span className="logger-title">log</span>
+        <button type="button" className="logger-clear" onClick={clearLog}>
+          Clear
+        </button>
+      </div>
+      <div className="logger-body">
+        {logEntries.length === 0 ? (
+          <span className="empty">(no events yet)</span>
+        ) : (
+          logEntries
+            .slice()
+            .reverse()
+            .map((e, i) => {
+              const originalIndex = logEntries.length - 1 - i;
+              return (
+                <div key={originalIndex}>{`[${e.timestamp}] ${e.message}`}</div>
+              );
+            })
+        )}
+      </div>
     </div>
   );
 }
