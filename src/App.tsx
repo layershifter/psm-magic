@@ -15,6 +15,11 @@ function log(message: string): void {
   listeners.forEach((l) => l());
 }
 
+function clearLog(): void {
+  entries = [];
+  listeners.forEach((l) => l());
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
@@ -236,13 +241,44 @@ const STYLES = `
 /* ---------- Logger ---------- */
 .logger {
   height: 200px;
-  overflow-y: auto;
   background: #1e1e1e;
   color: #e6e6e6;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
-  padding: 10px 12px;
   border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.logger-header {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  background: #2b2b2b;
+  border-bottom: 1px solid #3a3a3a;
+}
+.logger-title {
+  color: #aaa;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.logger-clear {
+  margin-left: auto;
+  font: inherit;
+  font-size: 11px;
+  color: #e6e6e6;
+  background: transparent;
+  border: 1px solid #555;
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.logger-clear:hover { background: #3a3a3a; }
+.logger-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
   white-space: pre;
 }
 .logger .empty { color: #888; font-style: italic; }
@@ -329,18 +365,29 @@ function TeamsMock({ appRailMounted }: { appRailMounted: boolean }) {
 
 function Logger() {
   const logEntries = useLogger();
-  if (logEntries.length === 0) {
-    return (
-      <div className="logger">
-        <span className="empty">(no events yet)</span>
-      </div>
-    );
-  }
   return (
     <div className="logger">
-      {logEntries.map((e, i) => (
-        <div key={i}>{`[${e.timestamp}] ${e.message}`}</div>
-      ))}
+      <div className="logger-header">
+        <span className="logger-title">log</span>
+        <button type="button" className="logger-clear" onClick={clearLog}>
+          Clear
+        </button>
+      </div>
+      <div className="logger-body">
+        {logEntries.length === 0 ? (
+          <span className="empty">(no events yet)</span>
+        ) : (
+          logEntries
+            .slice()
+            .reverse()
+            .map((e, i) => {
+              const originalIndex = logEntries.length - 1 - i;
+              return (
+                <div key={originalIndex}>{`[${e.timestamp}] ${e.message}`}</div>
+              );
+            })
+        )}
+      </div>
     </div>
   );
 }
