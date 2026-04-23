@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 type LogEntry = { timestamp: string; message: string };
 
@@ -266,21 +266,23 @@ function MacWindow({ children }: { children: ReactNode }) {
   );
 }
 
-function TeamsMock() {
+function TeamsMock({ appRailMounted }: { appRailMounted: boolean }) {
   return (
     <MacWindow>
       <div className="teams-root">
-        <div className="teams-app-rail">
-          <Slot name="app-rail" className="in-rail">
-            <div className="rail-icons">
-              <div className="rail-icon">Act</div>
-              <div className="rail-icon">Chat</div>
-              <div className="rail-icon">Tms</div>
-              <div className="rail-icon">Cal</div>
-              <div className="rail-icon">Call</div>
-            </div>
-          </Slot>
-        </div>
+        {appRailMounted && (
+          <div className="teams-app-rail">
+            <Slot name="app-rail" className="in-rail">
+              <div className="rail-icons">
+                <div className="rail-icon">Act</div>
+                <div className="rail-icon">Chat</div>
+                <div className="rail-icon">Tms</div>
+                <div className="rail-icon">Cal</div>
+                <div className="rail-icon">Call</div>
+              </div>
+            </Slot>
+          </div>
+        )}
         <div className="teams-chat-list">
           <Slot name="chat-list" className="flush">
             <div className="chat-list-heading">Chat</div>
@@ -323,15 +325,52 @@ function TeamsMock() {
   );
 }
 
+// ---------- Controls ----------
+
+function Controls({
+  appMounted,
+  setAppMounted,
+  appRailMounted,
+  setAppRailMounted,
+}: {
+  appMounted: boolean;
+  setAppMounted: (v: boolean) => void;
+  appRailMounted: boolean;
+  setAppRailMounted: (v: boolean) => void;
+}) {
+  return (
+    <div className="controls">
+      <button type="button" onClick={() => setAppMounted(!appMounted)}>
+        App: {appMounted ? "mounted" : "unmounted"}
+      </button>
+      <button
+        type="button"
+        onClick={() => setAppRailMounted(!appRailMounted)}
+        disabled={!appMounted}
+      >
+        App-rail: {appRailMounted ? "mounted" : "unmounted"}
+      </button>
+    </div>
+  );
+}
+
 // ---------- App ----------
 
 export default function App() {
+  const [appMounted, setAppMounted] = useState(true);
+  const [appRailMounted, setAppRailMounted] = useState(true);
   const logEntries = useLogger();
   return (
     <>
       <style>{STYLES}</style>
       <div className="page">
-        <TeamsMock />
+        <Controls
+          appMounted={appMounted}
+          setAppMounted={setAppMounted}
+          appRailMounted={appRailMounted}
+          setAppRailMounted={setAppRailMounted}
+        />
+        {appMounted && <TeamsMock appRailMounted={appRailMounted} />}
         <pre>{JSON.stringify(logEntries, null, 2)}</pre>
       </div>
     </>
