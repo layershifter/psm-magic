@@ -325,6 +325,26 @@ function TeamsMock({ appRailMounted }: { appRailMounted: boolean }) {
   );
 }
 
+// ---------- Logger output ----------
+
+function Logger() {
+  const logEntries = useLogger();
+  if (logEntries.length === 0) {
+    return (
+      <div className="logger">
+        <span className="empty">(no events yet)</span>
+      </div>
+    );
+  }
+  return (
+    <div className="logger">
+      {logEntries.map((e, i) => (
+        <div key={i}>{`[${e.timestamp}] ${e.message}`}</div>
+      ))}
+    </div>
+  );
+}
+
 // ---------- Controls ----------
 
 function Controls({
@@ -359,7 +379,6 @@ function Controls({
 export default function App() {
   const [appMounted, setAppMounted] = useState(true);
   const [appRailMounted, setAppRailMounted] = useState(true);
-  const logEntries = useLogger();
   return (
     <>
       <style>{STYLES}</style>
@@ -371,7 +390,7 @@ export default function App() {
           setAppRailMounted={setAppRailMounted}
         />
         {appMounted && <TeamsMock appRailMounted={appRailMounted} />}
-        <pre>{JSON.stringify(logEntries, null, 2)}</pre>
+        <Logger />
       </div>
     </>
   );
